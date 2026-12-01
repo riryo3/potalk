@@ -6,7 +6,7 @@ struct LobbyRoom: Codable, Identifiable, Hashable {
     var people: [Person]; var bc: Bool
     var eq: String = ""   // 部屋の声の波（ページの .room-eq の文字）
     var ptt: String = ""  // 🔘 ぽちっと通話の部屋の番号（ほかのページ /ptt/ への入り口。ふつうの部屋は空）
-    var key: String { id.isEmpty ? name : id }
+    var key: String { !ptt.isEmpty ? "ptt:" + ptt : (id.isEmpty ? name : id) }   // 🔘 の部屋は、id が空なので、番号で区別する（区別しないと、一覧に 1 つしか出ない）
 }
 struct LobbyState: Codable, Equatable { var rooms: [LobbyRoom]; var status: String; var viewers: String }
 

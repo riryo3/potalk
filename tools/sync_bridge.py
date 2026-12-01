@@ -39,6 +39,8 @@ def build(kind):
     return '\n'.join(out)
 
 SWIFT = ROOT / 'potalk-swift/Sources/PotalkMac/BridgeJS.swift'
+# iOS 版は、このリポジトリに入っていない（別の人のフォルダ）ので、あるときだけ合わせる
+IOS_SWIFT = ROOT / 'potalk-ios/PotalkerIOS/BridgeJS.swift'
 SWIFT_RE = re.compile(r'(static let bridge = #"""\n)(.*?)(\n    """#)', re.S)
 
 def swift_body():
@@ -61,12 +63,13 @@ def main():
         if have != want:
             bad.append(str(p.relative_to(ROOT)))
             if not check: p.write_text(want, encoding='utf-8')
-    s = SWIFT.read_text(encoding='utf-8')
-    m = SWIFT_RE.search(s)
-    if not m: sys.exit('BridgeJS.swift に、bridge の場所が見つかりません')
-    if m.group(2) != swift_body():
-        bad.append(str(SWIFT.relative_to(ROOT)))
-        if not check: SWIFT.write_text(s[:m.start(2)] + swift_body() + s[m.end(2):], encoding='utf-8')
+    for target in [SWIFT] + ([IOS_SWIFT] if IOS_SWIFT.exists() else []):
+        s = target.read_text(encoding='utf-8')
+        m = SWIFT_RE.search(s)
+        if not m: sys.exit(str(target) + ' に、bridge の場所が見つかりません')
+        if m.group(2) != swift_body():
+            bad.append(str(target.relative_to(ROOT)))
+            if not check: target.write_text(s[:m.start(2)] + swift_body() + s[m.end(2):], encoding='utf-8')
     if check:
         if bad:
             print('元（bridge/）と違うファイルがあります：'); [print('  ', b) for b in bad]

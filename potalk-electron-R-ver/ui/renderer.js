@@ -198,7 +198,7 @@ function renderRoom() {
       (() => { const c = el('span', 'conn'); if (m.conn === 'relay' || m.conn === 'direct') c.append(connIcon(m.conn)); return c })(),
       el('span', 'name', (m.mark ? m.mark + ' ' : '') + m.name + (m.you ? '（あなた）' : '')))
     if (m.stage) row.append(el('span', 'stage', m.stage))
-    if (m.grant) { const g = el('button', 'chip-btn grant' + (m.grant.on ? ' on' : ''), m.grant.on ? '🎙 登壇中' : '🎙 登壇'); g.title = m.grant.title || ''; g.onclick = e => { e.stopPropagation(); window.potalk.cmd({ type: 'grant', i: idx }) }; row.append(g) }
+    if (m.grant) { const g = el('button', 'chip-btn grant' + (m.grant.on ? ' on' : ''), m.grant.on ? '登壇中' : '登壇'); g.title = m.grant.title || ''; g.onclick = e => { e.stopPropagation(); window.potalk.cmd({ type: 'grant', i: idx }) }; row.append(g) }
     if (m.ig) { const h = el('button', 'heart' + (m.ig.off ? ' off' : ''), m.ig.off ? '♡' : '♥'); h.title = m.ig.title || ''; h.onclick = e => { e.stopPropagation(); window.potalk.cmd({ type: 'ignoreRow', i: idx }) }; row.append(h) }
     else row.append(el('span', 'heart-ph'))
     // 行のどこを押しても、名刺が開く（♥・登壇のボタンは別）

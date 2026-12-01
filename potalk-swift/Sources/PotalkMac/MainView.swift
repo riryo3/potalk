@@ -100,7 +100,7 @@ struct MainView: View {
     var list: some View {
         ScrollView {
             LazyVStack(spacing: 8) {
-                ForEach(filtered) { r in
+                ForEach(filtered, id: \.key) { r in
                     if compact {
                         CompactRoomRow(room: r, current: isCurrent(r)).onTapGesture { tap(r) }
                     } else {

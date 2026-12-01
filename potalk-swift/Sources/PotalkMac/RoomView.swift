@@ -181,6 +181,20 @@ struct RoomView: View {
     }
     func sendTag() { engine.cmd(["type": "tag", "text": tagText]); tagText = ""; tagEditing = false }
 
+    /// ロビーの在室には出ているが、部屋のメンバー（自分とつながっている人）にいない人の名前。雑談部屋だけ（配信部屋の聞き役は、名前を送らないので、分からない）
+    var unconnectedNames: [String]? {
+        guard r.joined, !r.bcast, let rid = r.rid, !rid.isEmpty, let lr = engine.lobby.rooms.first(where: { $0.id == rid }) else { return nil }
+        func key(_ s: String) -> String { MainView.fold(s.filter { !$0.isWhitespace }) }
+        var have: [String: Int] = [:]
+        for m in r.members { have[key(m.name + m.stage), default: 0] += 1 }     // 自分も含める（ロビーには、自分の分も出る）
+        var out: [String] = []
+        for p in lr.people {
+            let k = key(p.name)
+            if let n = have[k], n > 0 { have[k] = n - 1 } else { out.append(p.em + p.name.trimmingCharacters(in: .whitespaces)) }
+        }
+        return out
+    }
+
     var members: some View {
         ScrollView {
             VStack(spacing: 2) {
@@ -189,6 +203,14 @@ struct RoomView: View {
                     Text(r.more).font(.system(size: 12)).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 8).padding(.vertical, 6)
                         .background(GeometryReader { g in Color.clear.preference(key: RowFrameKey.self, value: ["\u{0}more": g.frame(in: .named("room"))]) })
+                }
+                if let un = unconnectedNames, !un.isEmpty {
+                    // ロビーには出ているが、自分とは WebRTC がつながっていない人（雑談部屋だけ）
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("入室しているけれど、つながっていない人（\(un.count)人）").font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary)
+                        Text(un.joined(separator: "、")).font(.system(size: 12)).foregroundColor(.secondary)
+                        Text("入ったばかりの人は、数秒でつながります。ずっと出るときは、「つなぎ直す」を試してください。").font(.system(size: 10)).foregroundColor(.secondary.opacity(0.8))
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6)
                 }
             }.padding(.horizontal, 10).padding(.vertical, 6)
         }.frame(maxHeight: .infinity)
@@ -213,7 +235,7 @@ struct RoomView: View {
             if !m.stage.isEmpty { Text(m.stage).font(.system(size: 15)) }
             Spacer(minLength: 2)
             if let g = m.grant {
-                Button(g.on ? "🎙 登壇中" : "🎙 登壇") { engine.cmd(["type": "grant", "i": idx]) }
+                Button(g.on ? "登壇中" : "登壇") { engine.cmd(["type": "grant", "i": idx]) }
                     .buttonStyle(ChipButton(on: g.on)).help(g.title)
             }
             if let ig = m.ig {

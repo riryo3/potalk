@@ -376,7 +376,7 @@ public sealed class RoomWindow : Window
         var grant = m.P("grant");
         if (grant.Has())
         {
-            var gb = Ui.Btn(grant.B("on") ? "🎙 登壇中" : "🎙 登壇", () => E.Cmd(new { type = "grant", i = idx }), grant.B("on") ? Ui.TealSoft : Ui.Chip, size: 11);
+            var gb = Ui.Btn(grant.B("on") ? "登壇中" : "登壇", () => E.Cmd(new { type = "grant", i = idx }), grant.B("on") ? Ui.TealSoft : Ui.Chip, size: 11);
             gb.ToolTip = grant.S("title"); gb.Margin = new Thickness(4, 0, 4, 0); right.Children.Add(gb);
         }
         var ig = m.P("ig");

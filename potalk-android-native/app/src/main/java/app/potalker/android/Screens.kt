@@ -307,8 +307,17 @@ private fun RoomMain(room: JSONObject, modifier: Modifier) {
                         if (m.optString("stage").isNotEmpty()) Text(m.optString("stage"), color = Teal, fontSize = 12.sp)
                     }
                     if (m.optBoolean("muted")) Text("🔇", fontSize = 18.sp)
-                    m.optJSONObject("grant")?.let { g -> Text(if (g.optBoolean("on")) "🎙 登壇中" else "🎙 登壇", Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(if (g.optBoolean("on")) Teal else Card).clickable { Engine.cmd("type" to "grant", "i" to idx) }.padding(horizontal = 8.dp, vertical = 4.dp), color = if (g.optBoolean("on")) Color.White else Ink, fontSize = 12.sp) }
+                    m.optJSONObject("grant")?.let { g -> Text(if (g.optBoolean("on")) "登壇中" else "登壇", Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(if (g.optBoolean("on")) Teal else Card).clickable { Engine.cmd("type" to "grant", "i" to idx) }.padding(horizontal = 8.dp, vertical = 4.dp), color = if (g.optBoolean("on")) Color.White else Ink, fontSize = 12.sp) }
                     m.optJSONObject("ig")?.let { ig -> Text(if (ig.optBoolean("off")) "♡" else "♥", Modifier.padding(start = 8.dp).clickable { Engine.cmd("type" to "ignoreRow", "i" to idx) }, color = Red, fontSize = 20.sp) }
+                }
+            }
+            // 入室しているけれど、自分とつながっていない人（雑談部屋だけ）
+            val un = unconnectedNames(room)
+            if (un.isNotEmpty()) item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text("入室しているけれど、つながっていない人（${un.size}人）", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(un.joinToString("、"), color = Dim, fontSize = 13.sp)
+                    Text("入ったばかりの人は、数秒でつながります。ずっと出るときは、「つなぎ直す」を試してください。", color = Dim.copy(alpha = 0.7f), fontSize = 11.sp)
                 }
             }
         }
@@ -382,6 +391,23 @@ private fun FlyingReactions() {
             )
         }
     }
+}
+
+/** ロビーの在室には出ているが、部屋のメンバー（自分とつながっている人）にいない人の名前。雑談部屋だけ（配信部屋の聞き役は、名前を送らないので、分からない） */
+private fun unconnectedNames(room: JSONObject): List<String> {
+    if (!room.optBoolean("joined") || room.optBoolean("bcast")) return emptyList()
+    val rid = room.optString("rid"); if (rid.isEmpty()) return emptyList()
+    val lr = Engine.lobby?.arr("rooms").orEmpty().firstOrNull { it.optString("id") == rid } ?: return emptyList()
+    fun key(t: String) = Engine.fold(t.filter { !it.isWhitespace() })
+    val have = HashMap<String, Int>()
+    for (m in room.arr("members")) { val k = key(m.optString("name") + m.optString("stage")); have[k] = (have[k] ?: 0) + 1 }   // 自分も含める（ロビーには、自分の分も出る）
+    val out = ArrayList<String>()
+    for (p in lr.arr("people")) {
+        val k = key(p.optString("name"))
+        val n = have[k] ?: 0
+        if (n > 0) have[k] = n - 1 else out.add(p.optString("em") + p.optString("name").trim())
+    }
+    return out
 }
 
 /** ひとこと（チャット）の吹き出し：書いた人の行の上に、ポワンと出て、少し上がりながら、薄くなって消える（ぽっと通話のページと同じ） */
