@@ -7,6 +7,8 @@ import AVFoundation
 enum PaneTab: Hashable { case room, mail, settings }
 enum DrawerSide { case left, right }
 
+/// ひとこと（チャット）の吹き出し。書いた人の行の上に、数秒だけ浮かぶ（ぽっと通話のページと同じ）
+struct ChatBubble: Identifiable { let id = UUID(); let text: String; let who: String; let isSelf: Bool }
 struct FlyEffect: Identifiable { let id = UUID(); let emoji: String; let who: String; let isSelf: Bool; let dx: CGFloat }
 
 @MainActor
@@ -20,6 +22,7 @@ final class AppModel: NSObject, ObservableObject, NSWindowDelegate, UNUserNotifi
     @Published var chatOpen = false
     @Published var mailOpen = false
     @Published var effects: [FlyEffect] = []
+    @Published var bubbles: [ChatBubble] = []
     @Published var pop: String = ""               // 押したリアクション（ぽんと跳ねる）
     @Published var search = ""
     @Published var notifyRooms: Bool { didSet { UserDefaults.standard.set(notifyRooms, forKey: "notifyRooms") } }
@@ -296,6 +299,13 @@ final class AppModel: NSObject, ObservableObject, NSWindowDelegate, UNUserNotifi
     // MARK: 受け取り
     private func receive(chat l: ChatLine) {
         chat.append(l); if chat.count > 200 { chat.removeFirst() }
+        // 吹き出し：書いた人の行から、4.6 秒だけ出す（同時には 4 つまで・システムのひとことは出さない）
+        if !l.sys && !l.hist && bubbles.count < 4 {
+            let me = l.who.contains("（あなた）")
+            let b = ChatBubble(text: l.text, who: me ? "" : l.who, isSelf: me)
+            bubbles.append(b)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.7) { [weak self] in self?.bubbles.removeAll { $0.id == b.id } }
+        }
         if !chatOpen && !l.sys && !l.who.contains("（あなた）") { unread += 1 }
     }
     private func receive(react r: ReactEvent) {

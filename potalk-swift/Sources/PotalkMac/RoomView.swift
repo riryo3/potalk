@@ -49,6 +49,7 @@ struct RoomView: View {
                 actions
             }
             effectsLayer
+            bubblesLayer
             if let c = r.card { cardOverlay(c) }
             if let a = r.ignoreAsk { ignoreOverlay(a) }
         }
@@ -293,6 +294,18 @@ struct RoomView: View {
         }.allowsHitTesting(false)
     }
 
+    // MARK: ひとこと（チャット）の吹き出し
+    var bubblesLayer: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(model.bubbles) { b in
+                let f = b.isSelf ? rowFrames["\u{0}you"] : (rowFrames["n:" + b.who] ?? rowFrames["\u{0}more"])
+                if let f {
+                    ChatBubbleView(text: b.text).offset(x: f.minX + 44, y: max(2, f.minY - 26))
+                }
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).allowsHitTesting(false)
+    }
+
     // MARK: 名刺
     func cardOverlay(_ c: CardInfo) -> some View {
         ZStack {
@@ -386,6 +399,25 @@ struct SpeakerButton: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(model.speakerMuted ? Color(red: 0.71, green: 0.33, blue: 0.04) : Color(nsColor: .controlBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.15), lineWidth: 1))
         }.buttonStyle(.plain).help(model.speakerMuted ? "スピーカーのミュートを解除（⇧⌘S）" : "スピーカーをミュート（⇧⌘S）")
+    }
+}
+
+/// ひとこと（チャット）の吹き出し。ポワンと出て、少し上がりながら、4 秒すぎに薄くなって消える
+struct ChatBubbleView: View {
+    let text: String
+    @State private var shown = false
+    @State private var gone = false
+    var body: some View {
+        Text(text).font(.system(size: 13)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 7).frame(maxWidth: 260, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)).shadow(color: .black.opacity(0.35), radius: 6, y: 3))
+            .scaleEffect(shown ? 1.0 : 0.85, anchor: .bottomLeading)
+            .opacity(gone ? 0 : (shown ? 1 : 0))
+            .offset(y: gone ? -14 : (shown ? 0 : 6))
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.28)) { shown = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { withAnimation(.easeIn(duration: 0.6)) { gone = true } }
+            }
     }
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -234,6 +235,7 @@ fun RoomScreen() {
             RoomMain(room, Modifier.fillMaxSize())
             // 浮かぶリアクション（触れない）
             FlyingReactions()
+            ChatBubbles()
             // 画面の右端のタブ：押す／左へスワイプで、ひとこと欄が出る
             EdgeTab(Modifier.align(Alignment.CenterEnd), room.optBoolean("bcast"))
             when (panel) {
@@ -378,6 +380,37 @@ private fun FlyingReactions() {
                 f.emoji, fontSize = 26.sp,
                 modifier = Modifier.offset(x, y - 90.dp * t.value).graphicsLayer { alpha = 1f - t.value; val sc = 0.6f + 0.4f * t.value; scaleX = sc; scaleY = sc }
             )
+        }
+    }
+}
+
+/** ひとこと（チャット）の吹き出し：書いた人の行の上に、ポワンと出て、少し上がりながら、薄くなって消える（ぽっと通話のページと同じ） */
+@Composable
+private fun ChatBubbles() {
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        for (b in Engine.bubbles.toList()) androidx.compose.runtime.key(b.id) {
+            val t = remember { androidx.compose.animation.core.Animatable(0f) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                t.animateTo(1f, androidx.compose.animation.core.tween(4600, easing = androidx.compose.animation.core.LinearEasing))
+                Engine.bubbles.remove(b)
+            }
+            val r = rowBounds[if (b.self) "\u0000you" else "n:" + b.who]
+            if (r != null) {
+                val x = with(density) { (r.left - origin.x).toDp() } + 44.dp
+                val y = with(density) { (r.top - origin.y).toDp() } - 30.dp
+                val v = t.value
+                val pop = if (v < 0.06f) v / 0.06f else 1f            // 出る：0〜6%
+                val fade = if (v > 0.82f) 1f - (v - 0.82f) / 0.18f else 1f   // 消える：82〜100%
+                Text(
+                    b.text, color = Ink, fontSize = 13.sp, maxLines = 3,
+                    modifier = Modifier.offset(x, y.coerceAtLeast(2.dp) - (14.dp * (if (v > 0.82f) (v - 0.82f) / 0.18f else 0f)))
+                        .widthIn(max = 260.dp)
+                        .graphicsLayer { alpha = pop * fade; val sc = 0.85f + 0.15f * pop; scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f) }
+                        .clip(RoundedCornerShape(12.dp)).background(Card).padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
         }
     }
 }

@@ -1,0 +1,35 @@
+name: Check upstream (potalk.app)
+
+# ぽっと通話（potalk.app）のページの作りが変わって、Potalker が頼りにしている目印が無くなっていないかを、毎日見張る。
+# 失敗すると、GitHub からメールが届く。あわせて、5 つのクライアントの bridge.js が、元（bridge/）と同じかも確かめる。
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 毎日 06:30（日本時間）
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bridge/**'
+      - 'tools/**'
+      - 'potalk-swift/Sources/PotalkMac/BridgeJS.swift'
+      - 'potalk-swift/Sources/PotalkMac/PagePatcher.swift'
+      - 'potalk-win/Assets/bridge.js'
+      - 'potalk-android-native/app/src/main/assets/bridge.js'
+      - 'potalk-electron-R-ver/engine/bridge.js'
+      - 'potalk-linux/potalk_linux/assets/bridge.js'
+      - '.github/workflows/check-upstream.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 5 つの bridge.js が、元と同じか
+        run: python3 tools/sync_bridge.py --check
+      - name: potalk.app の最新のページに、目印が全部あるか
+        run: python3 tools/check_upstream.py

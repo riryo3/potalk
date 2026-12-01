@@ -39,6 +39,7 @@ enum BridgeJS {
       const $ = id => document.getElementById(id);
       const post = (t, d) => { try { window.webkit.messageHandlers.pm.postMessage({ t: t, d: d === undefined ? null : d }); } catch (e) {} };
       const T = (e, sel) => (e && e.querySelector(sel) ? e.querySelector(sel).textContent : '') || '';
+      const toastTexts = () => [...document.querySelectorAll('#toasts .toast:not(.off) .toast-text')].map(e => e.textContent.trim()).filter(Boolean);
 
       // ---- ロビー（通話中の部屋の一覧）----
       const lobbyState = () => {
@@ -105,9 +106,11 @@ enum BridgeJS {
           joined: j,
           rid: (() => { const m = location.hash.match(/room=([^&]*)/); try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; } })(),
           state: $('state') ? $('state').textContent : '',
-          notice: (() => { const e = $('peerNotice'); return e && !e.hidden ? e.textContent.trim() : ''; })(),
-          audioWarn: (() => { const e = $('audioWarn'); return e && !e.hidden ? e.textContent.trim() : ''; })(),
-          crowdNote: (() => { const e = $('crowdNote'); return e && !e.hidden ? e.textContent.trim() : ''; })(),
+          // 知らせは、v0.16.29 から、画面上部のカード（#toasts の .toast）に出る。古い置き場所（#peerNotice・#audioWarn・#crowdNote）は、ページから無くなった。
+          // 🔈 は「音が届いていない」、👥 は「人数」、📣 は配信の説明（ここでは出さない）、そのほかは「ひとこと知らせ」
+          notice: (() => { const e = $('peerNotice'); if (e && !e.hidden && e.textContent.trim()) return e.textContent.trim(); return toastTexts().find(t => !/^(🔈|👥|📣)/.test(t)) || ''; })(),
+          audioWarn: (() => { const e = $('audioWarn'); if (e && !e.hidden && e.textContent.trim()) return e.textContent.trim(); return toastTexts().find(t => t.startsWith('🔈')) || ''; })(),
+          crowdNote: (() => { const e = $('crowdNote'); if (e && !e.hidden && e.textContent.trim()) return e.textContent.trim(); return toastTexts().find(t => t.startsWith('👥')) || ''; })(),
           members: members,
           card: cd && cd.open ? {
             emoji: T(document, '#cdEmoji'), img: av && !av.hidden ? av.src : '', name: T(document, '#cdName'), state: T(document, '#cdState'), bio: T(document, '#cdBio'),

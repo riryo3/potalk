@@ -52,6 +52,10 @@ object Engine {
     /** 部屋の画面に、いま浮かんでいるリアクション（絵文字）。Mac 版・Windows 版と同じく、最大 12 個 */
     class Fly(val id: Long, val emoji: String, val who: String, val self: Boolean, val dx: Float)
     val flies = mutableStateListOf<Fly>()
+    /** ひとこと（チャット）の吹き出し。書いた人の行の上に、4.6 秒だけ出す */
+    class Bub(val id: Long, val text: String, val who: String, val self: Boolean)
+    val bubbles = mutableStateListOf<Bub>()
+    private var bubSeq = 0L
     private var flySeq = 0L
     var unread by mutableStateOf(0)         // ひとこと欄を開いていない間に届いた、新着の数
     var chatOpen = false                    // 画面が、ひとこと欄を開いているか
@@ -364,6 +368,10 @@ object Engine {
             "room" -> { room = d as? JSONObject; if (spkMuted && room?.optBoolean("joined") == true) cmd("type" to "spk", "on" to true); if (recovering) log("入り直し：部屋の状態が届きました（joined=${room?.optBoolean("joined")}）"); onJoinedChanged(); checkBannedMembers(); applyPendingMute() }
             "chat" -> (d as? JSONObject)?.let {
                 chat.add(it); if (chat.size > 300) chat.removeAt(0)
+                if (!it.optBoolean("sys") && !it.optBoolean("hist") && bubbles.size < 4 && it.optString("text").isNotEmpty()) {
+                    val me = it.optString("who").endsWith("（あなた）")
+                    bubbles.add(Bub(++bubSeq, it.optString("text"), if (me) "" else it.optString("who"), me))
+                }
                 if (!chatOpen && !it.optBoolean("sys") && !it.optBoolean("hist") && !it.optString("who").endsWith("（あなた）")) unread++
             }
         }
