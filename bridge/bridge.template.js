@@ -9,7 +9,14 @@
       // ---- ロビー（通話中の部屋の一覧）----
       const lobbyState = () => {
         const list = $('lobbyList');
-        const rooms = [...(list ? list.children : [])].filter(e => e.tagName === 'BUTTON').map(b => ({
+        // v0.16.36〜：静かな部屋は「もっとみる」の線の下に畳まれる。クライアントは全部見せるので、畳まれていたら開ける
+        // （.lobby-fold は部屋ではなくボタン。.room-peek は畳み中の「半分だけ見せる」見本）。
+        // 🔘 の部屋は、既定で並ばなくなった。まだ選んだことがない（保存が無い）ときだけ、並べる側に倒す
+        try {
+          const fold = list && list.querySelector('.lobby-fold[aria-expanded="false"]'); if (fold) fold.click();
+          const po = $('lobbyPttOpt'); if (po && !po.checked && localStorage.getItem('pot-call-lobby-ptt') === null) { po.checked = true; po.dispatchEvent(new Event('change', { bubbles: true })); }
+        } catch (e) {}
+        const rooms = [...(list ? list.children : [])].filter(e => e.tagName === 'BUTTON' && e.classList.contains('room')).map(b => ({
           id: b.dataset.room || '',
           name: T(b, '.room-name'),
           count: T(b, '.room-count'),

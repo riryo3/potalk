@@ -211,7 +211,8 @@ public sealed class LobbyView : UserControl
             t.Tick += (_, _) => { copy.Content = "🔗"; t.Stop(); }; t.Start();
             e.Handled = true;
         };
-        DockPanel.SetDock(copy, Dock.Right); head.Children.Add(copy);
+        var ptt = r.S("ptt");   // 🔘 ぽちっと通話の部屋：ほかのページ（/ptt/）への入り口。リンクのコピーは意味がない
+        if (ptt.Length == 0) { DockPanel.SetDock(copy, Dock.Right); head.Children.Add(copy); }
         var cnt = Ui.Txt(r.S("count"), 13, Ui.Teal, bold: true); cnt.Margin = new Thickness(8, 0, 8, 0);
         DockPanel.SetDock(cnt, Dock.Right); head.Children.Add(cnt);
         head.Children.Add(Ui.Txt(r.S("name"), 15, bold: true, wrap: true));
@@ -240,7 +241,12 @@ public sealed class LobbyView : UserControl
         sp.Children.Add(people);
         var card = Ui.Panel(sp); card.Margin = new Thickness(0, 0, 0, 8);
         if (M.E.Joined && r.S("id").Length > 0 && r.S("id") == M.E.Room.S("rid")) { card.BorderBrush = Ui.Accent; card.BorderThickness = new Thickness(2); }
-        if (r.S("id").Length > 0)
+        if (ptt.Length > 0)
+        {
+            card.Cursor = Cursors.Hand;
+            card.MouseLeftButtonUp += (_, e) => { if (!Links.IsOnLink(e.OriginalSource)) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://potalk.app/ptt/?r=" + Uri.EscapeDataString(ptt)) { UseShellExecute = true }); } catch { } } };
+        }
+        else if (r.S("id").Length > 0)
         {
             card.Cursor = Cursors.Hand;
             card.MouseLeftButtonUp += (_, e) => { if (!Links.IsOnLink(e.OriginalSource)) AskJoin(r); };

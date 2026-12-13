@@ -260,3 +260,12 @@ body[data-w=drawer] #btnPin3 { display: none; }
 /* 浮かぶリアクション（触れない）。押した人の行から出る */
 .fly-react { position: fixed; z-index: 50; pointer-events: none; font-size: 26px; line-height: 1.2; font-family: "Apple Color Emoji", "Noto Color Emoji", sans-serif; animation: flyup 1.4s ease-out forwards; }
 @keyframes flyup { from { transform: translateY(0) scale(.6); opacity: 1 } to { transform: translateY(-90px) scale(1); opacity: 0 } }
+
+/* 部屋名の横の ✏️ */
+.title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* ひとこと（チャット）の吹き出し：書いた人の行の上に、ポワンと出て、消える */
+.member { position: relative; }
+.chat-bubble { position: absolute; left: 44px; bottom: calc(100% + 4px); z-index: 5; pointer-events: none; max-width: min(88%, 260px); padding: 7px 10px; border-radius: 12px; border-bottom-left-radius: 3px; background: var(--chip, #2a3550); color: var(--text, #fff); font-size: 13px; line-height: 1.5; box-shadow: 0 4px 14px rgba(0,0,0,.35); word-break: break-word; animation: chat-pop 4.6s ease-out forwards; }
+@keyframes chat-pop { 0% { opacity: 0; transform: translateY(6px) scale(.85); } 6% { opacity: 1; transform: translateY(0) scale(1); } 82% { opacity: 1; transform: translateY(-6px); } 100% { opacity: 0; transform: translateY(-14px); } }
+.unconn { padding: 8px 10px; }
+.unconn .tiny { font-size: 10px; opacity: .75; }

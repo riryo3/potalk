@@ -234,8 +234,11 @@ public sealed class AppModel
         var c = new ChatLine { Sys = l.B("sys"), Hist = l.B("hist"), Em = l.S("em"), Who = l.S("who"), Text = l.S("text") };
         ChatLines.Add(c); if (ChatLines.Count > 200) ChatLines.RemoveAt(0);
         if (!ChatOpen && !c.Sys && !c.Who.Contains("（あなた）")) Unread++;
+        ChatReceived?.Invoke(c);
         ChatChanged?.Invoke(); PaneChanged?.Invoke();
     }
+    /// <summary>ひとこと（チャット）が 1 行届いたとき。吹き出しを出すため</summary>
+    public event Action<ChatLine> ChatReceived;
 
     /// <summary>スピーカー（聞こえてくる音）のミュート。ページを読み込み直すと解ける。</summary>
     public bool SpeakerMuted { get; private set; }

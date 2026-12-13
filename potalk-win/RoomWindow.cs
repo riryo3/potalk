@@ -38,6 +38,7 @@ public sealed class RoomWindow : Window
     readonly Border overlay = new() { Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), Visibility = Visibility.Collapsed };
     Button micBtn;
     readonly TextBlock roomName = Ui.Txt("", 13, bold: true);
+    Button renameBtn; DockPanel renameEdit; readonly TextBox renameInput = new(); string renameCur = "";
     string lastOverlay = "", lastReact = "";
 
     public RoomWindow(AppModel m)
@@ -65,7 +66,16 @@ public sealed class RoomWindow : Window
         var line2 = new DockPanel { Margin = new Thickness(0, 4, 0, 0), LastChildFill = true };
         DockPanel.SetDock(micBtn, Dock.Right); DockPanel.SetDock(retry, Dock.Right); line2.Children.Add(micBtn); line2.Children.Add(retry);
         var sc = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; sc.Children.Add(state); sc.Children.Add(count); line2.Children.Add(sc);
-        head.Children.Add(roomName); head.Children.Add(line2); head.Children.Add(head3);
+        // 部屋の名前の横の ✏️（名前を変えられる部屋だけ）と、その入力欄
+        renameBtn = Ui.Btn("✏️", null, size: 12); renameBtn.Visibility = Visibility.Collapsed; renameBtn.ToolTip = "部屋の名前を変える"; renameBtn.Margin = new Thickness(6, 0, 0, 0);
+        var renameSend = Ui.Btn("変える", SendRename, size: 12); renameSend.Margin = new Thickness(6, 0, 0, 0);
+        renameEdit = new DockPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0) };
+        DockPanel.SetDock(renameSend, Dock.Right); renameEdit.Children.Add(renameSend); renameEdit.Children.Add(renameInput);
+        renameInput.MaxLength = 30;
+        renameInput.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) SendRename(); };
+        renameBtn.Click += (_, _) => { renameEdit.Visibility = renameEdit.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; renameInput.Text = renameCur; renameInput.Focus(); renameInput.SelectAll(); };
+        var nameRow = new DockPanel(); DockPanel.SetDock(renameBtn, Dock.Right); nameRow.Children.Add(renameBtn); nameRow.Children.Add(roomName);
+        head.Children.Add(nameRow); head.Children.Add(renameEdit); head.Children.Add(line2); head.Children.Add(head3);
 
         mailBanner = new Border { Background = Ui.TealSoft, Padding = new Thickness(12, 8, 12, 8), Visibility = Visibility.Collapsed };
         var mb = new StackPanel(); mb.Children.Add(mailCap); mb.Children.Add(mailBody); mailBanner.Child = mb;
@@ -116,12 +126,12 @@ public sealed class RoomWindow : Window
         members.SizeChanged += (_, _) => FitNames();
         E.OnEq += UpdateEq;
         UpdateEq();
-        M.Fly += FlyEmoji;
+        M.Fly += FlyEmoji; M.ChatReceived += ShowBubble;
         M.ChatChanged += UpdateChatBtn;
         M.MicsChanged += RefreshMicList;
         M.S.Remember(this, "room"); Snap.Attach(this, M);
         Closing += OnClosing;
-        Closed += (_, _) => { M.Fly -= FlyEmoji; M.ChatChanged -= UpdateChatBtn; M.MicsChanged -= RefreshMicList; };
+        Closed += (_, _) => { M.Fly -= FlyEmoji; M.ChatReceived -= ShowBubble; M.ChatChanged -= UpdateChatBtn; M.MicsChanged -= RefreshMicList; };
         UpdatePin(); RefreshMicList();
     }
 
@@ -265,6 +275,8 @@ public sealed class RoomWindow : Window
         roomName.Text = ci >= 0 ? st[(ci + 1)..] : ""; roomName.Visibility = ci >= 0 ? Visibility.Visible : Visibility.Collapsed;
         state.Text = ci >= 0 ? st[..ci] : st; state.ToolTip = st;
         count.Text = $"{all.Count}人";
+        renameCur = r.S("renameName"); renameBtn.Visibility = r.B("renameCan") ? Visibility.Visible : Visibility.Collapsed;
+        if (!r.B("renameCan")) renameEdit.Visibility = Visibility.Collapsed;
         UpdateBanners(r);
 
         var mn = r.P("mailNow");
@@ -285,6 +297,16 @@ public sealed class RoomWindow : Window
             members.Children.Add(row);
         }
         if (r.S("more").Length > 0) members.Children.Add(Ui.Txt(r.S("more"), 12, Ui.Dim));
+        // 入室しているけれど、自分とつながっていない人（雑談部屋だけ。ロビーの在室から、部屋のメンバーを引く）
+        var un = Unconnected(r, all);
+        if (un.Count > 0)
+        {
+            var box = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            box.Children.Add(Ui.Txt($"入室しているけれど、つながっていない人（{un.Count}人）", 11, Ui.Dim, bold: true));
+            box.Children.Add(Ui.Txt(string.Join("、", un), 12, Ui.Dim, wrap: true));
+            box.Children.Add(Ui.Txt("入ったばかりの人は、数秒でつながります。ずっと出るときは、「つなぎ直す」を試してください。", 10, Ui.Dim, wrap: true));
+            members.Children.Add(box);
+        }
         FitNames();
 
         reactions.Children.Clear();
@@ -478,6 +500,62 @@ public sealed class RoomWindow : Window
         row.Children.Add(yes); row.Children.Add(Ui.Btn(a.S("no"), () => E.Cmd(new { type = "ignoreNo" })));
         sp.Children.Add(row);
         return Modal(Ui.Panel(sp, Ui.Card, 18, new Thickness(18)), null);
+    }
+
+    void SendRename()
+    {
+        var t = renameInput.Text.Trim();
+        if (t.Length > 0) E.Cmd(new { type = "rename", text = t });
+        renameEdit.Visibility = Visibility.Collapsed;
+    }
+
+    static string FoldKey(string s) => LobbyView.Fold(new string((s ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray()));
+    /// <summary>ロビーの在室には出ているが、部屋のメンバー（自分とつながっている人）にいない人の名前。雑談部屋だけ</summary>
+    List<string> Unconnected(JsonElement r, List<JsonElement> all)
+    {
+        var res = new List<string>();
+        var rid = r.S("rid");
+        if (!r.B("joined") || r.B("bcast") || rid.Length == 0) return res;
+        var lr = M.E.Lobby.A("rooms").FirstOrDefault(x => x.S("id") == rid);
+        if (lr.ValueKind != JsonValueKind.Object) return res;
+        var have = new Dictionary<string, int>();
+        foreach (var m in all) { var k = FoldKey(m.S("name") + m.S("stage")); have[k] = (have.TryGetValue(k, out var n0) ? n0 : 0) + 1; }   // 自分も含める（ロビーには自分の分も出る）
+        foreach (var p in lr.A("people"))
+        {
+            var k = FoldKey(p.S("name"));
+            if (have.TryGetValue(k, out var n) && n > 0) have[k] = n - 1; else res.Add(p.S("em") + p.S("name").Trim());
+        }
+        return res;
+    }
+
+    // ---- ひとこと（チャット）の吹き出し ----
+    /// <summary>書いた人の行の上に、ポワンと出て、少し上がりながら、4.6 秒で薄くなって消える（Mac 版と同じ）</summary>
+    void ShowBubble(ChatLine c)
+    {
+        if (c.Sys || c.Hist || c.Text.Length == 0 || fx.Children.Count >= 16) return;
+        bool self = c.Who.EndsWith("（あなた）");
+        if (!memberRows.TryGetValue(self ? "\0you" : "n:" + c.Who, out var row) || row is not FrameworkElement fe || !fe.IsLoaded) return;
+        double x = 44, y = 0;
+        try { var pt = fe.TranslatePoint(new Point(0, 0), fx); x = pt.X + 44; y = Math.Max(2, pt.Y - 30); } catch { return; }
+        var tb = new Border
+        {
+            Background = Ui.Card, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 7, 10, 7), MaxWidth = 260, Opacity = 0,
+            Child = new TextBlock { Text = c.Text, Foreground = Ui.Fg, FontSize = 13, TextWrapping = TextWrapping.Wrap },
+        };
+        Canvas.SetLeft(tb, x); Canvas.SetTop(tb, y);
+        fx.Children.Add(tb);
+        var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(4.6) };
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.06)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.82)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
+        var up = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(4.6) };
+        up.KeyFrames.Add(new LinearDoubleKeyFrame(y + 6, KeyTime.FromPercent(0)));
+        up.KeyFrames.Add(new LinearDoubleKeyFrame(y, KeyTime.FromPercent(0.06)));
+        up.KeyFrames.Add(new LinearDoubleKeyFrame(y - 6, KeyTime.FromPercent(0.82)));
+        up.KeyFrames.Add(new LinearDoubleKeyFrame(y - 14, KeyTime.FromPercent(1)));
+        fade.Completed += (_, _) => fx.Children.Remove(tb);
+        tb.BeginAnimation(OpacityProperty, fade); tb.BeginAnimation(Canvas.TopProperty, up);
     }
 
     // ---- 飛ぶ絵文字 ----

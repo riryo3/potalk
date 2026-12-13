@@ -63,7 +63,7 @@ function renderLobby() {
     const people = el('div', 'people')
     for (const m of (r.people || [])) { const p = el('span', 'person'); p.append(el('span', 'emoji', m.em), m.name); if (m.muted) p.append(micOff()); people.append(p) }
     card.append(people)
-    card.onclick = () => { if (!r.id) return; if (KIND === 'drawer') window.potalk.askJoin({ id: r.id, name: r.name, bc: !!r.bc }); else window.potalk.cmd({ type: 'join', id: r.id, quiet: false }) }
+    card.onclick = () => { if (r.ptt) { window.potalk.openExternal('https://potalk.app/ptt/?r=' + r.ptt); return } if (!r.id) return; if (KIND === 'drawer') window.potalk.askJoin({ id: r.id, name: r.name, bc: !!r.bc }); else window.potalk.cmd({ type: 'join', id: r.id, quiet: false }) }
     box.append(card)
   }
   if (!rooms.length) {
@@ -103,16 +103,16 @@ function openMicMenu(btn) {
 document.addEventListener('pointerdown', e => { const m = $('micMenu'); if (!m.hidden && !m.contains(e.target) && !e.target.closest('#micBtn, #btnMic2')) closeMicMenu() })
 
 // ---- 話題タグの編集 ----
-function openTagEdit(cur) {
+function openTagEdit(cur, o = {}) {
   const ov = $('tagOv'); ov.replaceChildren(); ov.hidden = false
   const box = el('div', 'card-box'), inp = el('input'), n = el('span', 'muted small', ''), bt = el('div', 'ask-btns')
-  inp.maxLength = 30; inp.placeholder = '今日の話題（最大30文字）'; inp.value = cur || ''
+  inp.maxLength = 30; inp.placeholder = o.ph || '今日の話題（最大30文字）'; inp.value = cur || ''
   const upd = () => { n.textContent = `${[...inp.value].length} / 30` }; inp.oninput = upd; upd()
-  const done = ok => { ov.hidden = true; ov.replaceChildren(); if (ok) window.potalk.cmd({ type: 'tag', text: inp.value.trim().slice(0, 30) }) }
+  const done = ok => { ov.hidden = true; ov.replaceChildren(); if (ok && (inp.value.trim() || !o.type)) window.potalk.cmd({ type: o.type || 'tag', text: inp.value.trim().slice(0, 30) }) }
   const yes = el('button', 'yes-blue', '確定'), no = el('button', '', 'やめる'); yes.onclick = () => done(true); no.onclick = () => done(false)
   inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) done(true); else if (e.key === 'Escape') done(false) }
-  const row = el('div', 'row2'); row.append(el('span', 'muted small', '話題タグ'), el('span', 'grow'), n)
-  bt.append(no, yes); box.append(el('div', 'card-name', '🏷 話題タグ'), row, inp, bt); ov.append(box); inp.focus()
+  const row = el('div', 'row2'); row.append(el('span', 'muted small', o.label || '話題タグ'), el('span', 'grow'), n)
+  bt.append(no, yes); box.append(el('div', 'card-name', o.head || '🏷 話題タグ'), row, inp, bt); ov.append(box); inp.focus()
 }
 
 // ---- これはなに？／初回のごあいさつ ----
@@ -149,6 +149,23 @@ function splitState(t) {
 }
 const isBad = t => /失敗|切断|エラー|できません/.test(t || '')
 
+// ひとこと（チャット）の吹き出し：書いた人の行の上に、4.6 秒だけ出す
+function showBubble(d) {
+  if (d.sys || d.hist || !d.text || !S.room || !S.room.joined) return
+  const rows = [...document.querySelectorAll('#members .member')]
+  const row = /（あなた）$/.test(d.who) ? rows.find(r => r.classList.contains('you')) : rows.find(r => r.dataset.name === d.who)
+  if (!row || document.querySelectorAll('.chat-bubble').length >= 4) return
+  const b = el('div', 'chat-bubble', d.text); row.append(b); setTimeout(() => b.remove(), 4700)
+}
+const foldKey = s => fold(String(s || '').replace(/\s/g, ''))
+function unconnected(r) {
+  if (!r.joined || r.bcast || !r.rid || !S.lobby) return []
+  const lr = S.lobby.rooms.find(x => x.id === r.rid); if (!lr) return []
+  const have = new Map(); for (const m of r.members) { const k = foldKey(m.name + (m.stage || '')); have.set(k, (have.get(k) || 0) + 1) }   // 自分も含める（ロビーには自分の分も出る）
+  const out = []
+  for (const p of lr.people || []) { const k = foldKey(p.name), n = have.get(k) || 0; if (n > 0) have.set(k, n - 1); else out.push((p.em || '') + p.name.trim()) }
+  return out
+}
 function renderRoom() {
   const r = S.room
   const { status, title } = splitState(r.state)
@@ -156,6 +173,7 @@ function renderRoom() {
   const b = $('roomStatus'); b.textContent = status; b.hidden = !status
   b.className = 'badge ' + (isBad(r.state) ? 'bad' : r.state.includes('通話中') ? 'ok' : 'busy')
   $('roomCount').textContent = `${r.members.length}人`
+  const rn = $('btnRename'); rn.hidden = !r.renameCan; rn.onclick = () => openTagEdit(r.renameName, { type: 'rename', ph: '新しい部屋名（最大30文字）', label: '部屋名', head: '✏️ 部屋の名前' })
   const tag = $('tagRow'); tag.hidden = !r.tag.show; tag.replaceChildren(el('span', 'tagtext', '🏷 ' + (r.tag.text || '話題はまだありません')))
   if (r.tag.show && r.tag.btn) { const tb = el('button', 'chip-btn', r.tag.btn); tb.onclick = () => openTagEdit(r.tag.btn === '変える' ? r.tag.text : ''); tag.append(tb) }
   $('tabMail').hidden = !r.bcast
@@ -191,7 +209,7 @@ function renderRoom() {
 
   const box = $('members'); box.replaceChildren()
   r.members.forEach((m, idx) => {
-    const row = el('div', 'member' + (m.speaking ? ' speaking' : '') + (m.you ? ' you' : ''))
+    const row = el('div', 'member' + (m.speaking ? ' speaking' : '') + (m.you ? ' you' : '')); row.dataset.name = m.name
     const mic = el('span', 'mic'); if (m.muted) mic.append(micOff())
     const em = el('span', 'em', m.em)
     row.append(em, mic,
@@ -207,6 +225,9 @@ function renderRoom() {
   })
   renderLegend()
   if (r.more) box.append(el('div', 'muted small', r.more))
+  // 入室しているけれど、自分とつながっていない人（雑談部屋だけ。ロビーの在室から、部屋のメンバーを引く）
+  const un = unconnected(r)
+  if (un.length) { const d = el('div', 'muted small unconn'); d.append(el('b', '', `入室しているけれど、つながっていない人（${un.length}人）`), el('div', '', un.join('、')), el('div', 'tiny', '入ったばかりの人は、数秒でつながります。ずっと出るときは、「つなぎ直す」を試してください。')); box.append(d) }
   const rx = $('reactions'); rx.replaceChildren()
   r.reactions.forEach((e, i) => { const x = el('button', 'react', e); x.onclick = () => window.potalk.cmd({ type: 'react', i }); rx.append(x) })
   const mute = $('btnMute'); mute.disabled = false
@@ -637,7 +658,7 @@ window.potalk.onState(({ t, d }) => {
   if (t === 'linkResult') { const r = d && d.r; if (r === 'joined') return; const msg = { asleep: 'この部屋は見つかりません。存在しないか、すでに終了しています。', invalid: 'この部屋は見つかりません。存在しないか、すでに終了しています。', choose: '同じ名前の部屋が、いくつか開いています。一覧から選んでください。', timeout: '部屋に入れませんでした。もう一度お試しください。' }[r]; if (msg && (KIND === 'single' || KIND === 'lobby')) alert('部屋に入れません\n' + msg); return }
   if (t === 'chatClear') { S.chat = []; S.unread = 0; S.warned.clear(); if (S.room && S.room.joined) renderChat(); return }
   if (t === 'wins') { const was = S.wins.chat; S.wins = d || {}; if (S.wins.chat && !was) S.unread = 0; render(); return }
-  if (t === 'chat' && d) { S.chat.push(d); if (!d.sys && !d.hist && !chatVisible()) S.unread++; if (S.room && S.room.joined && (KIND === 'single' || KIND === 'chat' || KIND === 'room')) renderChat(); return }
+  if (t === 'chat' && d) { S.chat.push(d); showBubble(d); if (!d.sys && !d.hist && !chatVisible()) S.unread++; if (S.room && S.room.joined && (KIND === 'single' || KIND === 'chat' || KIND === 'room')) renderChat(); return }
   if (!['lobby', 'profile', 'room', 'cards'].includes(t)) return
   S[t] = d; render()
 })
